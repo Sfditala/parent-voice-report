@@ -1,0 +1,622 @@
+{
+  "name": "D3 · parent-voice-report",
+  "nodes": [
+    {
+      "id": "013f40cd-9efc-ae37-234e-4cfd852595e4",
+      "name": "Note · Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -224,
+        -528
+      ],
+      "parameters": {
+        "width": 540,
+        "height": 340,
+        "color": 4,
+        "content": "## ⚙️ Before the first run · قبل أول تشغيل\n1. **Config** ← `sheet_id`, the teacher, the class, and `demo_chat_id` (your own Telegram chat ID while testing)\n2. **Read students** + **Update the sheet** ← Google Sheets OAuth2\n3. **Send voice** ← Telegram API (a bot from @BotFather). Press Start in the bot first.\n4. **Write script (AI)** + **Speak (AI voice)** ← on n8n Cloud pick **n8n free credits**\n\nOnly rows marked **جاهز** are sent. A message that fails a check is not sent: its row says **يحتاج مراجعة** and why."
+      }
+    },
+    {
+      "id": "d6e281b4-8bc0-988f-9c4e-776ac2e0016b",
+      "name": "Send now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "bbf356e0-cb66-1cdc-fae9-910f06717271",
+      "name": "Every Thursday 16:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        220
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                4
+              ],
+              "triggerAtHour": 16,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "72c878d1-05df-56c0-5640-3fbbe48b5d7e",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        110
+      ],
+      "parameters": {
+        "jsCode": "// ============================================================\n//  ⚙️ CONFIG: the only node you need to edit\n// ============================================================\nreturn [{\n  json: {\n    teacher: 'مس رنا',\n    class_name: 'الصف الرابع',\n    school: 'مدرسة الأمل',\n    subjects: { math: 'الرياضيات', arabic: 'العربي', english: 'الإنجليزي', science: 'العلوم' },\n\n    // Students sheet (tab name as shown at the bottom of the sheet)\n    sheet_id: 'YOUR_GOOGLE_SHEET_ID',\n    sheet_tab: 'Untitled',\n\n    // Demo: while this is set, EVERY voice note goes to this chat (yours), not to the parents.\n    // Leave it empty ('') to send to each row's chat_id.\n    demo_chat_id: 'YOUR_TELEGRAM_CHAT_ID',\n\n    // Limits, checked in code\n    max_words: 55,\n    max_seconds: 35,\n\n    // MiniMax voice (n8n free AI credits). Other Arabic voice: 'Arabic_FriendlyGuy'\n    voice: 'Arabic_CalmWoman',\n  },\n}];\n"
+      }
+    },
+    {
+      "id": "1b839bc5-32f6-b853-fc6d-595ff7983c44",
+      "name": "Read students",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        110
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.sheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Config').first().json.sheet_tab }}"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "8aa65d0f-a8c5-c541-58ed-6b6d365005b9",
+      "name": "Pick ready students",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        110
+      ],
+      "parameters": {
+        "jsCode": "// Only rows the teacher marked «جاهز» go out. Builds the script request for each one.\nconst cfg = $('Config').first().json;\nconst clean = (v) => String(v ?? '').trim();\n\nconst ready = $input.all().map((r) => r.json).filter((r) => clean(r.status) === 'جاهز' && clean(r.student));\n\nconst system = `You write a short voice message from a primary-school teacher to a parent. It will be read aloud by a text-to-speech voice.\nLanguage: spoken Levantine Arabic (Palestinian/Jordanian), warm and natural, the way a teacher talks to a parent on the phone. Not Modern Standard Arabic.\nRules:\n- Start exactly with: «مرحبا PARENT،» using the parent name given.\n- Then three parts, one or two sentences each, in this order:\n  1. One specific good thing about the student this week: a fact from the teacher's notes, or the «best mark» given in the data. Never invent attendance, participation, behaviour or effort that the notes don't mention. If the notes hold nothing good and «best mark» is «none», skip this part: go straight to part 2 after the greeting.\n  2. One thing to work on, said kindly. Never use: كسول، فاشل، سيء، ضعيف، مشكلة، غبي. Never compare with other students, never name another student.\n  3. One small, concrete thing the family can do at home this week.\n- If the notes mention something worrying (sitting alone, a big drop), mention it gently and invite the parent to talk to the teacher. Don't diagnose.\n- End exactly with: «مع تحيات TEACHER».\n- Use only facts from the data. Write any mark as digits exactly as given (e.g. 9 من 10). Don't invent marks, dates or events.\n- At most MAX words in total. No emojis, no symbols, no lists, no English words.\nReturn JSON: {\"script\": string}`;\n\nreturn ready.map((r) => {\n  const marks = Object.entries(cfg.subjects).map(([k, name]) => `${name}: ${clean(r[k]) || '-'} من 10`).join('، ');\n  const prompt = system.replace('PARENT', clean(r.parent_name)).replace('TEACHER', cfg.teacher).replace('MAX', cfg.max_words);\n  // The best mark is picked in code, and only offered as praise when it's 7 or more\n  const best = Object.entries(cfg.subjects).map(([k, name]) => [name, Number(clean(r[k]))]).filter(([, v]) => v >= 7).sort((a, b) => b[1] - a[1])[0];\n  const user = `Student: ${clean(r.student)}\\nParent: ${clean(r.parent_name)}\\nClass: ${cfg.class_name}\\nThis week's marks: ${marks}\\nBest mark: ${best ? `${best[0]} ${best[1]} من 10` : 'none'}\\nTeacher's notes: ${clean(r.teacher_note)}`;\n  return { json: { student: clean(r.student), parent_name: clean(r.parent_name), chat_id: clean(r.chat_id),\n    marks: Object.fromEntries(Object.keys(cfg.subjects).map((k) => [k, clean(r[k])])), teacher_note: clean(r.teacher_note),\n    script_body: { messages: [{ role: 'system', content: prompt }, { role: 'user', content: user }] } } };\n});\n"
+      }
+    },
+    {
+      "id": "929c245a-151c-7944-2b71-f502fa2b430f",
+      "name": "Write script (AI)",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        110
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "={{ $json.script_body.messages[1].content }}"
+            }
+          ]
+        },
+        "simplify": true,
+        "jsonOutput": true,
+        "options": {
+          "systemMessage": "={{ $json.script_body.messages[0].content }}",
+          "maxOutputTokens": 4000,
+          "temperature": 0.4,
+          "thinkingBudget": 0
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "name": "Gateway credits"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "5df03003-51bc-5dd5-ba57-2da0a7bb101e",
+      "name": "Check script",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        110
+      ],
+      "parameters": {
+        "jsCode": "// The script is checked in code before any audio is made. A script that fails is NOT sent:\n// the row is marked «يحتاج مراجعة» with the reason, and the teacher fixes it.\nconst cfg = $('Config').first().json;\nconst reqs = $('Pick ready students').all();\nconst BANNED = ['كسول', 'فاشل', 'سيء', 'سيئ', 'ضعيف', 'مشكلة', 'غبي'];\n\nconst answerText = (j) => {\n  const parts = j.content?.parts || j.candidates?.[0]?.content?.parts;\n  let t = Array.isArray(parts) ? parts.filter((p) => !p.thought && typeof p.text === 'string').map((p) => p.text).join('') : (j.text ?? j.content ?? '');\n  return String(t).trim().replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '');\n};\nconst toLatinDigits = (s) => s.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));\n\nreturn $input.all().map((item, i) => {\n  const r = reqs[i].json;\n  const problems = [];\n  let script = '';\n  try { script = String(JSON.parse(answerText(item.json)).script || '').trim(); } catch (e) { problems.push('the model returned no script'); }\n  script = toLatinDigits(script).replace(/\\s+/g, ' ');\n\n  const words = script ? script.split(' ').length : 0;\n  if (script && !script.startsWith(`مرحبا ${r.parent_name}`)) problems.push(`doesn't start with «مرحبا ${r.parent_name}»`);\n  if (words > cfg.max_words) problems.push(`${words} words (max ${cfg.max_words})`);\n  for (const w of BANNED) if (script.includes(w)) problems.push(`uses «${w}»`);\n  // Every number in the script must come from this student's row: no invented marks\n  const known = new Set(['10', ...((Object.values(r.marks).join(' ') + ' ' + r.teacher_note).match(/\\d+/g) || [])]); // 10 = the scale («9 من 10»)\n  for (const n of script.match(/\\d+/g) || []) if (!known.has(n)) problems.push(`number ${n} isn't in the data`);\n  if (/[a-z]/i.test(script)) problems.push('contains Latin letters');\n\n  return { json: { student: r.student, parent_name: r.parent_name, chat_id: r.chat_id, script, words,\n    ok: problems.length === 0, problems: problems.join('; ') } };\n});\n"
+      }
+    },
+    {
+      "id": "67667a4b-b920-4dbc-a571-4d330f132250",
+      "name": "Script OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        110
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "41f3f3e1-9050-7559-c7ab-5efffa077346",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b156a52f-85e5-6810-da44-e2504d7b4ee5",
+      "name": "Speak (AI voice)",
+      "type": "@n8n/n8n-nodes-langchain.minimax",
+      "typeVersion": 1.2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "resource": "audio",
+        "operation": "textToSpeech",
+        "modelId": "speech-2.8-hd",
+        "text": "={{ $json.script }}",
+        "voiceId": "={{ $('Config').first().json.voice }}",
+        "downloadAudio": true,
+        "options": {
+          "audioFormat": "mp3",
+          "languageBoost": "Arabic",
+          "emotion": "calm",
+          "speed": 1
+        }
+      },
+      "credentials": {
+        "minimaxApi": {
+          "name": "Gateway credits"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "85e65de8-666a-3362-49a5-c4f010b32d6b",
+      "name": "Check length",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// After the audio is made: MiniMax reports its length. Longer than max_seconds → not sent.\nconst cfg = $('Config').first().json;\nconst scripts = $('Check script').all().filter((s) => s.json.ok);\n\nreturn $input.all().map((item, i) => {\n  const s = scripts[i].json;\n  const seconds = Math.round((Number(item.json.audioLength) || 0) / 100) / 10;\n  const to = cfg.demo_chat_id || s.chat_id;\n  const problems = [];\n  if (!(seconds > 0 && seconds <= cfg.max_seconds)) problems.push(`audio is ${seconds}s (max ${cfg.max_seconds}s)`);\n  if (!to) problems.push('no chat_id for this parent');\n  return { json: { ...s, seconds, characters: item.json.usageCharacters ?? s.script.length,\n    to, ok: problems.length === 0, problems: problems.join('; ') },\n    binary: item.binary };\n});\n"
+      }
+    },
+    {
+      "id": "fefaef1c-6c21-880b-0178-509beaf592e7",
+      "name": "Short enough?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2016,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b7a8bc63-5295-86be-45cd-1438ee68c61c",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "110b0ee4-05b4-281b-cc23-b2779a2113da",
+      "name": "Send voice (Telegram)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2240,
+        -110
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendAudio",
+        "chatId": "={{ $json.to }}",
+        "binaryData": true,
+        "binaryPropertyName": "data",
+        "additionalFields": {
+          "caption": "={{ $json.script }}",
+          "title": "={{ 'تقرير ' + $json.student + ' الأسبوعي' }}",
+          "performer": "={{ $('Config').first().json.teacher + ' · ' + $('Config').first().json.class_name }}",
+          "fileName": "={{ $json.student + '.mp3' }}",
+          "duration": "={{ Math.round($json.seconds) }}"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "d379b415-e7ab-bb98-8a3e-f9710a2fc4c8",
+      "name": "Mark sent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        -110
+      ],
+      "parameters": {
+        "jsCode": "// The row in the sheet after Telegram answered. A Telegram error is written to the sheet, not hidden.\nconst sent = $('Check length').all().filter((s) => s.json.ok);\nconst now = $now.toFormat('yyyy-MM-dd HH:mm');\nreturn $input.all().map((item, i) => {\n  const s = sent[i].json;\n  const err = item.json.error ? String(item.json.error.message || item.json.error) : '';\n  return { json: { student: s.student, status: err ? 'لم يُرسل' : 'أُرسل', sent_at: err ? '' : now, script: s.script,\n    seconds: s.seconds, characters: s.characters, check: err ? `Telegram: ${err}` : 'ok' } };\n});\n"
+      }
+    },
+    {
+      "id": "72145f97-d591-8a87-0eff-cbadf6578753",
+      "name": "Mark for review",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        220
+      ],
+      "parameters": {
+        "jsCode": "// Not sent: the teacher reads the reason in the sheet, fixes the note or the script, and marks it «جاهز» again.\nreturn $input.all().map(({ json: s }) => ({ json: { student: s.student, status: 'يحتاج مراجعة', sent_at: '',\n  script: s.script, seconds: s.seconds ?? '', characters: s.characters ?? '', check: s.problems } }));\n"
+      }
+    },
+    {
+      "id": "3e8fe067-4d35-51d6-c9d7-df78c833899e",
+      "name": "Update the sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2688,
+        55
+      ],
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.sheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Config').first().json.sheet_tab }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "student"
+          ],
+          "value": {
+            "student": "={{ $json.student }}",
+            "status": "={{ $json.status }}",
+            "sent_at": "={{ $json.sent_at }}",
+            "script": "={{ $json.script }}",
+            "seconds": "={{ $json.seconds }}",
+            "characters": "={{ $json.characters }}",
+            "check": "={{ $json.check }}"
+          },
+          "schema": [
+            {
+              "id": "student",
+              "displayName": "student",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sent_at",
+              "displayName": "sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "script",
+              "displayName": "script",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seconds",
+              "displayName": "seconds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "characters",
+              "displayName": "characters",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "check",
+              "displayName": "check",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Send now": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Thursday 16:00": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Read students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read students": {
+      "main": [
+        [
+          {
+            "node": "Pick ready students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick ready students": {
+      "main": [
+        [
+          {
+            "node": "Write script (AI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write script (AI)": {
+      "main": [
+        [
+          {
+            "node": "Check script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check script": {
+      "main": [
+        [
+          {
+            "node": "Script OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Speak (AI voice)": {
+      "main": [
+        [
+          {
+            "node": "Check length",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check length": {
+      "main": [
+        [
+          {
+            "node": "Short enough?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send voice (Telegram)": {
+      "main": [
+        [
+          {
+            "node": "Mark sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark sent": {
+      "main": [
+        [
+          {
+            "node": "Update the sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark for review": {
+      "main": [
+        [
+          {
+            "node": "Update the sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Script OK?": {
+      "main": [
+        [
+          {
+            "node": "Speak (AI voice)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark for review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Short enough?": {
+      "main": [
+        [
+          {
+            "node": "Send voice (Telegram)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark for review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
