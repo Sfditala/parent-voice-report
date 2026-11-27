@@ -14,7 +14,7 @@
         "width": 540,
         "height": 340,
         "color": 4,
-        "content": "## ⚙️ Before the first run · قبل أول تشغيل\n1. **Config** ← `sheet_id`, the teacher, the class, and `demo_chat_id` (your own Telegram chat ID while testing)\n2. **Read students** + **Update the sheet** ← Google Sheets OAuth2\n3. **Send voice** ← Telegram API (a bot from @BotFather). Press Start in the bot first.\n4. **Write script (AI)** + **Speak (AI voice)** ← on n8n Cloud pick **n8n free credits**\n\nOnly rows marked **جاهز** are sent. A message that fails a check is not sent: its row says **يحتاج مراجعة** and why."
+        "content": "## ⚙️ Before the first run · قبل أول تشغيل\n1. **Config** ← `sheet_id`, the teacher, the class, and `demo_chat_id` (your own Telegram chat ID while testing)\n2. **Read students** + **Update the sheet** ← Google Sheets OAuth2\n3. **Send voice** ← Telegram API (a bot from @BotFather). Press Start in the bot first.\n4. **Write script (AI)** ← on n8n Cloud pick **n8n free credits**\n5. **Speak (ElevenLabs)** ← Header Auth credential: Name `xi-api-key`, Value = your ElevenLabs key\n\nOnly rows marked **جاهز** are sent. A message that fails a check is not sent: its row says **يحتاج مراجعة** and why."
       }
     },
     {
@@ -63,7 +63,7 @@
         110
       ],
       "parameters": {
-        "jsCode": "// ============================================================\n//  ⚙️ CONFIG: the only node you need to edit\n// ============================================================\nreturn [{\n  json: {\n    teacher: 'مس رنا',\n    class_name: 'الصف الرابع',\n    school: 'مدرسة الأمل',\n    subjects: { math: 'الرياضيات', arabic: 'العربي', english: 'الإنجليزي', science: 'العلوم' },\n\n    // Students sheet (tab name as shown at the bottom of the sheet)\n    sheet_id: 'YOUR_GOOGLE_SHEET_ID',\n    sheet_tab: 'Untitled',\n\n    // Demo: while this is set, EVERY voice note goes to this chat (yours), not to the parents.\n    // Leave it empty ('') to send to each row's chat_id.\n    demo_chat_id: 'YOUR_TELEGRAM_CHAT_ID',\n\n    // Limits, checked in code\n    max_words: 55,\n    max_seconds: 35,\n\n    // MiniMax voice (n8n free AI credits). Other Arabic voice: 'Arabic_FriendlyGuy'\n    voice: 'Arabic_CalmWoman',\n  },\n}];\n"
+        "jsCode": "// ============================================================\n//  ⚙️ CONFIG: the only node you need to edit\n// ============================================================\nreturn [{\n  json: {\n    teacher: 'مس رنا',\n    class_name: 'الصف الرابع',\n    school: 'مدرسة الأمل',\n    subjects: { math: 'الرياضيات', arabic: 'العربي', english: 'الإنجليزي', science: 'العلوم' },\n\n    // Students sheet (tab name as shown at the bottom of the sheet)\n    sheet_id: 'YOUR_GOOGLE_SHEET_ID',\n    sheet_tab: 'Untitled',\n\n    // Demo: while this is set, EVERY voice note goes to this chat (yours), not to the parents.\n    // Leave it empty ('') to send to each row's chat_id.\n    demo_chat_id: 'YOUR_TELEGRAM_CHAT_ID',\n\n    // Limits, checked in code\n    max_words: 55,\n    max_seconds: 35,\n\n    // ElevenLabs voice ID (Voice Library). Haneen: calm, middle-aged, Levantine.\n    // Others tested: Lina (Jordanian) '6ZvbKYJmZfL6zVBzLwpV', Mimi (Lebanese) 'NQyF5U0t336unYhQXcuv'\n    voice_id: 'iIIMrkfGuAyFOZsShpgf',\n    voice_model: 'eleven_multilingual_v2',\n  },\n}];\n"
       }
     },
     {
@@ -199,36 +199,37 @@
       }
     },
     {
-      "id": "b156a52f-85e5-6810-da44-e2504d7b4ee5",
-      "name": "Speak (AI voice)",
-      "type": "@n8n/n8n-nodes-langchain.minimax",
-      "typeVersion": 1.2,
+      "id": "31835549-b659-bc74-61bc-5e71885cd585",
+      "name": "Speak (ElevenLabs)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "position": [
         1568,
         0
       ],
       "parameters": {
-        "resource": "audio",
-        "operation": "textToSpeech",
-        "modelId": "speech-2.8-hd",
-        "text": "={{ $json.script }}",
-        "voiceId": "={{ $('Config').first().json.voice }}",
-        "downloadAudio": true,
+        "method": "POST",
+        "url": "={{ 'https://api.elevenlabs.io/v1/text-to-speech/' + $('Config').first().json.voice_id + '?output_format=mp3_44100_128' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.script, model_id: $('Config').first().json.voice_model, language_code: 'ar' }) }}",
         "options": {
-          "audioFormat": "mp3",
-          "languageBoost": "Arabic",
-          "emotion": "calm",
-          "speed": 1
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          },
+          "timeout": 60000
         }
       },
       "credentials": {
-        "minimaxApi": {
-          "name": "Gateway credits"
+        "httpHeaderAuth": {
+          "name": "ElevenLabs (Header Auth: xi-api-key)"
         }
       },
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 5000
+      "onError": "continueRegularOutput"
     },
     {
       "id": "85e65de8-666a-3362-49a5-c4f010b32d6b",
@@ -240,7 +241,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "// After the audio is made: MiniMax reports its length. Longer than max_seconds → not sent.\nconst cfg = $('Config').first().json;\nconst scripts = $('Check script').all().filter((s) => s.json.ok);\n\nreturn $input.all().map((item, i) => {\n  const s = scripts[i].json;\n  const seconds = Math.round((Number(item.json.audioLength) || 0) / 100) / 10;\n  const to = cfg.demo_chat_id || s.chat_id;\n  const problems = [];\n  if (!(seconds > 0 && seconds <= cfg.max_seconds)) problems.push(`audio is ${seconds}s (max ${cfg.max_seconds}s)`);\n  if (!to) problems.push('no chat_id for this parent');\n  return { json: { ...s, seconds, characters: item.json.usageCharacters ?? s.script.length,\n    to, ok: problems.length === 0, problems: problems.join('; ') },\n    binary: item.binary };\n});\n"
+        "jsCode": "// After the audio is made. ElevenLabs returns MP3 at 128 kbps, so length = bytes × 8 / 128000.\n// Longer than max_seconds → not sent.\nconst cfg = $('Config').first().json;\nconst scripts = $('Check script').all().filter((s) => s.json.ok);\n\nreturn $input.all().map((item, i) => {\n  const s = scripts[i].json;\n  const bin = item.binary?.data || {};\n  const bytes = Number(bin.bytes) || (parseFloat(bin.fileSize) || 0) * (/mb/i.test(bin.fileSize) ? 1e6 : 1e3);\n  const seconds = Math.round((bytes * 8 / 128000) * 10) / 10;\n  const to = cfg.demo_chat_id || s.chat_id;\n  const problems = [];\n  if (item.json.error) problems.push(`ElevenLabs: ${String(item.json.error.message || item.json.error).slice(0, 160)}`);\n  else if (!(seconds > 0 && seconds <= cfg.max_seconds)) problems.push(`audio is ${seconds}s (max ${cfg.max_seconds}s)`);\n  if (!to) problems.push('no chat_id for this parent');\n  return { json: { ...s, seconds, characters: s.script.length,\n    to, ok: problems.length === 0, problems: problems.join('; ') },\n    binary: item.binary };\n});\n"
       }
     },
     {
@@ -523,7 +524,7 @@
         ]
       ]
     },
-    "Speak (AI voice)": {
+    "Speak (ElevenLabs)": {
       "main": [
         [
           {
@@ -582,7 +583,7 @@
       "main": [
         [
           {
-            "node": "Speak (AI voice)",
+            "node": "Speak (ElevenLabs)",
             "type": "main",
             "index": 0
           }

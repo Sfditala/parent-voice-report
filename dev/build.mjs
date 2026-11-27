@@ -34,7 +34,8 @@ add('Note · Setup', 'n8n-nodes-base.stickyNote', 1, [-1, -2.4], {
     '1. **Config** ← `sheet_id`, the teacher, the class, and `demo_chat_id` (your own Telegram chat ID while testing)',
     '2. **Read students** + **Update the sheet** ← Google Sheets OAuth2',
     '3. **Send voice** ← Telegram API (a bot from @BotFather). Press Start in the bot first.',
-    '4. **Write script (AI)** + **Speak (AI voice)** ← on n8n Cloud pick **n8n free credits**',
+    '4. **Write script (AI)** ← on n8n Cloud pick **n8n free credits**',
+    '5. **Speak (ElevenLabs)** ← Header Auth credential: Name `xi-api-key`, Value = your ElevenLabs key',
     '',
     'Only rows marked **جاهز** are sent. A message that fails a check is not sent: its row says **يحتاج مراجعة** and why.',
   ].join('\n'),
@@ -52,10 +53,12 @@ add('Write script (AI)', '@n8n/n8n-nodes-langchain.googleGemini', 1.2, [4, 0.5],
 }, { credentials: { googlePalmApi: { name: 'Gateway credits' } }, ...retry });
 codeNode('Check script', '03-check-script.js', [5, 0.5]);
 add('Script OK?', 'n8n-nodes-base.if', 2.2, [6, 0.5], isTrue('Script OK?'));
-add('Speak (AI voice)', '@n8n/n8n-nodes-langchain.minimax', 1.2, [7, 0], {
-  resource: 'audio', operation: 'textToSpeech', modelId: 'speech-2.8-hd', text: '={{ $json.script }}', voiceId: cfg('voice'), downloadAudio: true,
-  options: { audioFormat: 'mp3', languageBoost: 'Arabic', emotion: 'calm', speed: 1 },
-}, { credentials: { minimaxApi: { name: 'Gateway credits' } }, ...retry });
+add('Speak (ElevenLabs)', 'n8n-nodes-base.httpRequest', 4.2, [7, 0], {
+  method: 'POST', url: "={{ 'https://api.elevenlabs.io/v1/text-to-speech/' + $('Config').first().json.voice_id + '?output_format=mp3_44100_128' }}",
+  authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', sendBody: true, specifyBody: 'json',
+  jsonBody: "={{ JSON.stringify({ text: $json.script, model_id: $('Config').first().json.voice_model, language_code: 'ar' }) }}",
+  options: { response: { response: { responseFormat: 'file' } }, timeout: 60000 },
+}, { credentials: { httpHeaderAuth: { name: 'ElevenLabs (Header Auth: xi-api-key)' } }, onError: 'continueRegularOutput' });
 codeNode('Check length', '04-check-length.js', [8, 0]);
 add('Short enough?', 'n8n-nodes-base.if', 2.2, [9, 0], isTrue('Short enough?'));
 add('Send voice (Telegram)', 'n8n-nodes-base.telegram', 1.2, [10, -0.5], {
@@ -81,9 +84,9 @@ const link = (from, to, out = 0) => {
 };
 [['Send now', 'Config'], ['Every Thursday 16:00', 'Config'], ['Config', 'Read students'], ['Read students', 'Pick ready students'],
   ['Pick ready students', 'Write script (AI)'], ['Write script (AI)', 'Check script'], ['Check script', 'Script OK?'],
-  ['Speak (AI voice)', 'Check length'], ['Check length', 'Short enough?'], ['Send voice (Telegram)', 'Mark sent'],
+  ['Speak (ElevenLabs)', 'Check length'], ['Check length', 'Short enough?'], ['Send voice (Telegram)', 'Mark sent'],
   ['Mark sent', 'Update the sheet'], ['Mark for review', 'Update the sheet']].forEach(([a, b]) => link(a, b));
-link('Script OK?', 'Speak (AI voice)', 0); link('Script OK?', 'Mark for review', 1);
+link('Script OK?', 'Speak (ElevenLabs)', 0); link('Script OK?', 'Mark for review', 1);
 link('Short enough?', 'Send voice (Telegram)', 0); link('Short enough?', 'Mark for review', 1);
 
 const wf = { name: 'D3 · parent-voice-report', nodes, connections, settings: { executionOrder: 'v1' }, pinData: {} };

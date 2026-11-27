@@ -20,7 +20,9 @@ return [{
     max_words: 55,
     max_seconds: 35,
 
-    // MiniMax voice (n8n free AI credits). Other Arabic voice: 'Arabic_FriendlyGuy'
-    voice: 'Arabic_CalmWoman',
+    // ElevenLabs voice ID (Voice Library). Haneen: calm, middle-aged, Levantine.
+    // Others tested: Lina (Jordanian) '6ZvbKYJmZfL6zVBzLwpV', Mimi (Lebanese) 'NQyF5U0t336unYhQXcuv'
+    voice_id: 'iIIMrkfGuAyFOZsShpgf',
+    voice_model: 'eleven_multilingual_v2',
   },
 }];
