@@ -57,8 +57,9 @@ add('Speak (ElevenLabs)', 'n8n-nodes-base.httpRequest', 4.2, [7, 0], {
   method: 'POST', url: "={{ 'https://api.elevenlabs.io/v1/text-to-speech/' + $('Config').first().json.voice_id + '?output_format=mp3_44100_128' }}",
   authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', sendBody: true, specifyBody: 'json',
   jsonBody: "={{ JSON.stringify({ text: $json.script, model_id: $('Config').first().json.voice_model, language_code: 'ar' }) }}",
-  options: { response: { response: { responseFormat: 'file' } }, timeout: 60000 },
-}, { credentials: { httpHeaderAuth: { name: 'ElevenLabs (Header Auth: xi-api-key)' } }, onError: 'continueRegularOutput' });
+  // Free plan: at most 2 requests at a time, so one every 1.5 s
+  options: { response: { response: { responseFormat: 'file' } }, timeout: 60000, batching: { batch: { batchSize: 1, batchInterval: 1500 } } },
+}, { credentials: { httpHeaderAuth: { name: 'ElevenLabs (Header Auth: xi-api-key)' } }, onError: 'continueRegularOutput', retryOnFail: true, maxTries: 3, waitBetweenTries: 3000 });
 codeNode('Check length', '04-check-length.js', [8, 0]);
 add('Short enough?', 'n8n-nodes-base.if', 2.2, [9, 0], isTrue('Short enough?'));
 add('Send voice (Telegram)', 'n8n-nodes-base.telegram', 1.2, [10, -0.5], {

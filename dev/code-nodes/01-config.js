@@ -20,9 +20,10 @@ return [{
     max_words: 55,
     max_seconds: 35,
 
-    // ElevenLabs voice ID (Voice Library). Haneen: calm, middle-aged, Levantine.
-    // Others tested: Lina (Jordanian) '6ZvbKYJmZfL6zVBzLwpV', Mimi (Lebanese) 'NQyF5U0t336unYhQXcuv'
-    voice_id: 'iIIMrkfGuAyFOZsShpgf',
+    // ElevenLabs voice ID. Free plan: built-in voices only (Sarah below).
+    // Paid plan: a Levantine Voice Library voice, e.g. Haneen 'iIIMrkfGuAyFOZsShpgf',
+    // Lina (Jordanian) '6ZvbKYJmZfL6zVBzLwpV', Mimi (Lebanese) 'NQyF5U0t336unYhQXcuv'
+    voice_id: 'EXAVITQu4vr4xnSDxMaL',
     voice_model: 'eleven_multilingual_v2',
   },
 }];

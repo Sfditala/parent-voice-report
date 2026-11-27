@@ -63,7 +63,7 @@
         110
       ],
       "parameters": {
-        "jsCode": "// ============================================================\n//  ⚙️ CONFIG: the only node you need to edit\n// ============================================================\nreturn [{\n  json: {\n    teacher: 'مس رنا',\n    class_name: 'الصف الرابع',\n    school: 'مدرسة الأمل',\n    subjects: { math: 'الرياضيات', arabic: 'العربي', english: 'الإنجليزي', science: 'العلوم' },\n\n    // Students sheet (tab name as shown at the bottom of the sheet)\n    sheet_id: 'YOUR_GOOGLE_SHEET_ID',\n    sheet_tab: 'Untitled',\n\n    // Demo: while this is set, EVERY voice note goes to this chat (yours), not to the parents.\n    // Leave it empty ('') to send to each row's chat_id.\n    demo_chat_id: 'YOUR_TELEGRAM_CHAT_ID',\n\n    // Limits, checked in code\n    max_words: 55,\n    max_seconds: 35,\n\n    // ElevenLabs voice ID (Voice Library). Haneen: calm, middle-aged, Levantine.\n    // Others tested: Lina (Jordanian) '6ZvbKYJmZfL6zVBzLwpV', Mimi (Lebanese) 'NQyF5U0t336unYhQXcuv'\n    voice_id: 'iIIMrkfGuAyFOZsShpgf',\n    voice_model: 'eleven_multilingual_v2',\n  },\n}];\n"
+        "jsCode": "// ============================================================\n//  ⚙️ CONFIG: the only node you need to edit\n// ============================================================\nreturn [{\n  json: {\n    teacher: 'مس رنا',\n    class_name: 'الصف الرابع',\n    school: 'مدرسة الأمل',\n    subjects: { math: 'الرياضيات', arabic: 'العربي', english: 'الإنجليزي', science: 'العلوم' },\n\n    // Students sheet (tab name as shown at the bottom of the sheet)\n    sheet_id: 'YOUR_GOOGLE_SHEET_ID',\n    sheet_tab: 'Untitled',\n\n    // Demo: while this is set, EVERY voice note goes to this chat (yours), not to the parents.\n    // Leave it empty ('') to send to each row's chat_id.\n    demo_chat_id: 'YOUR_TELEGRAM_CHAT_ID',\n\n    // Limits, checked in code\n    max_words: 55,\n    max_seconds: 35,\n\n    // ElevenLabs voice ID. Free plan: built-in voices only (Sarah below).\n    // Paid plan: a Levantine Voice Library voice, e.g. Haneen 'iIIMrkfGuAyFOZsShpgf',\n    // Lina (Jordanian) '6ZvbKYJmZfL6zVBzLwpV', Mimi (Lebanese) 'NQyF5U0t336unYhQXcuv'\n    voice_id: 'EXAVITQu4vr4xnSDxMaL',\n    voice_model: 'eleven_multilingual_v2',\n  },\n}];\n"
       }
     },
     {
@@ -221,7 +221,13 @@
               "responseFormat": "file"
             }
           },
-          "timeout": 60000
+          "timeout": 60000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1500
+            }
+          }
         }
       },
       "credentials": {
@@ -229,7 +235,10 @@
           "name": "ElevenLabs (Header Auth: xi-api-key)"
         }
       },
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
     },
     {
       "id": "85e65de8-666a-3362-49a5-c4f010b32d6b",
